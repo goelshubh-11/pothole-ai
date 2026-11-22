@@ -10,3 +10,4 @@ __pycache__/
 .ipynb_checkpoints/
 yolov8n-seg.pt
 yolo11n.pt
+.DS_Store
