@@ -1,0 +1,12 @@
+target/
+data/raw/
+data/processed/
+runs/
+models/*.onnx
+models/*.pt
+reports/
+*.pyc
+__pycache__/
+.ipynb_checkpoints/
+yolov8n-seg.pt
+yolo11n.pt

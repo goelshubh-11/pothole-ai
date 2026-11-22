@@ -1,0 +1,60 @@
+{
+  "raw_pothole_images": 819,
+  "raw_crack_images_used": 1500,
+  "dropped_unlabelled": 5,
+  "dropped_duplicates": 521,
+  "near_duplicate_groups": 1263,
+  "min_cross_split_phash_distance": 10,
+  "group_threshold": 8,
+  "severity_thresholds": {
+    "pothole": {
+      "t1": 0.004747962967529329,
+      "t2": 0.020457374761963187,
+      "box_fill": 0.6588383923063985,
+      "n": 553
+    },
+    "crack": {
+      "t1": 0.00709849040481932,
+      "t2": 0.01675447669995241,
+      "box_fill": 0.09713954816015062,
+      "n": 1388
+    }
+  },
+  "test_route_segments": 59,
+  "seed": 42,
+  "splits": {
+    "train": {
+      "images": 1257,
+      "instances": {
+        "pothole": 553,
+        "crack": 1388
+      },
+      "by_source": {
+        "pothole": 208,
+        "crack": 1049
+      }
+    },
+    "val": {
+      "images": 293,
+      "instances": {
+        "pothole": 91,
+        "crack": 329
+      },
+      "by_source": {
+        "pothole": 43,
+        "crack": 250
+      }
+    },
+    "test": {
+      "images": 243,
+      "instances": {
+        "pothole": 114,
+        "crack": 241
+      },
+      "by_source": {
+        "pothole": 44,
+        "crack": 199
+      }
+    }
+  }
+}

@@ -1,0 +1,80 @@
+<!DOCTYPE html><html><head><meta charset='utf-8'><title>Neural-network fundamentals (pure Java)</title><style>body{font-family:system-ui,sans-serif;max-width:980px;margin:24px auto;padding:0 16px;color:#222}table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #ccc;padding:4px 8px;font-size:13px}th{background:#f3f3f3}pre{background:#f7f7f7;padding:10px;overflow:auto;font-size:12px}figcaption{font-size:12px;color:#555}</style></head><body><h1>Neural-network fundamentals (pure Java)</h1>
+<h2>1. Tensor sandbox</h2>
+<p>Reshape re-interprets the same row-major buffer with new strides. arange(24) as shape [2,3,4] has strides [12, 4, 1]; reshape(4,-1) infers -1 = 6 with no copy:</p>
+<pre>Tensor[4, 6]
+  [   0.000   1.000   2.000   3.000   4.000   5.000 ]
+  [   6.000   7.000   8.000   9.000  10.000  11.000 ]
+  [  12.000  13.000  14.000  15.000  16.000  17.000 ]
+  [  18.000  19.000  20.000  21.000  22.000  23.000 ]
+</pre>
+<p>Broadcasting: image [3,2,2] minus per-channel mean [3,1,1] -&gt; [3,2,2]. The size-1 dims get stride 0, so each channel mean is reused over H and W (exactly how ImageNet normalisation is applied before the ResNet backbone).</p>
+<pre>image =
+Tensor[3, 2, 2]
+  [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0]
+mean =
+Tensor[3, 1, 1]
+  [1.5, 5.5, 9.5]
+image - mean =
+Tensor[3, 2, 2]
+  [-1.5, -0.5, 0.5, 1.5, -1.5, -0.5, 0.5, 1.5, -1.5, -0.5, 0.5, 1.5]
+</pre>
+<pre>[2,1] + [1,3] -&gt; outer sum [2,3]
+Tensor[2, 3]
+  [  11.000  21.000  31.000 ]
+  [  12.000  22.000  32.000 ]
+</pre>
+<p>Inner product &lt;a,b&gt; = sum a_i b_i. Cosine similarity of mean-centred patches: pothole-vs-pothole = 0.315, pothole-vs-crack = -0.072. A dense layer computes exactly these inner products between its weight rows and the input.</p>
+<p>Dense layer as matmul: X[3,256] x W^T[256,4] = Z[3,4]; Z[i,j] is the inner product of sample i with neuron j.</p>
+<pre>Tensor[3, 4]
+  [  -0.351  -0.232   1.082  -0.258 ]
+  [  -0.041  -0.123   1.149   0.148 ]
+  [  -0.181  -0.331   0.581  -0.269 ]
+</pre>
+<p>SVD A = U S V^T (one-sided Jacobi, implemented in Linalg.svd). Keeping the top-k singular values gives the best rank-k approximation (Eckart-Young). Road texture is high-rank noise, while potholes and cracks are captured by the leading components.</p>
+<table><tr><th>rank k</th><th>energy kept</th><th>relative error</th></tr><tr><td>1</td><td>0.9244</td><td>0.2749</td></tr><tr><td>4</td><td>0.9701</td><td>0.1728</td></tr><tr><td>8</td><td>0.9813</td><td>0.1367</td></tr><tr><td>16</td><td>0.9905</td><td>0.0974</td></tr><tr><td>32</td><td>0.9978</td><td>0.0470</td></tr><tr><td>64</td><td>1.0000</td><td>0.0000</td></tr></table>
+<figure><img src='svd_reconstruction.png' style='max-width:100%'><figcaption>Rank-k reconstructions of a road mosaic</figcaption></figure>
+<figure><img src='svd_spectrum.svg' style='max-width:100%'><figcaption>Singular value spectrum (log scale)</figcaption></figure>
+<p>Full-rank reconstruction error ||A - USV^T|| / ||A|| = 9.89e-15 (sanity check).</p>
+<h2>2. Numerical gradient checking</h2>
+<p>Analytic backprop gradients vs central differences (L(w+h)-L(w-h))/2h with h=1e-5, MLP 256-16-3 (tanh):</p>
+<table><tr><th>parameter</th><th>coords checked</th><th>max relative error</th><th>result (&lt;1e-5)</th></tr><tr><td>W256x16</td><td>205</td><td>4.70e-09</td><td>PASS</td></tr><tr><td>b16</td><td>16</td><td>9.68e-11</td><td>PASS</td></tr><tr><td>W16x3</td><td>48</td><td>1.57e-09</td><td>PASS</td></tr><tr><td>b3</td><td>3</td><td>2.14e-12</td><td>PASS</td></tr></table>
+<p>Patch data source: train=synthetic(seed=42) (600), val=150, test=150. Classes: intact / pothole / crack.</p>
+<h2>3. McCulloch-Pitts and sigmoid neurons</h2>
+<p>MP units: fixed +/-1 weights and threshold, no learning. AND(theta=2), OR(theta=1), NAND(w=-1,-1, theta=-1):</p>
+<table><tr><th>x1,x2</th><th>AND</th><th>OR</th><th>NAND</th></tr><tr><td>0,0</td><td>0</td><td>0</td><td>1</td></tr><tr><td>0,1</td><td>0</td><td>1</td><td>1</td></tr><tr><td>1,0</td><td>0</td><td>1</td><td>1</td></tr><tr><td>1,1</td><td>1</td><td>1</td><td>0</td></tr></table>
+<p>A two-layer MP circuit encoding the inspector rule 'pothole if dark AND (rough OR rim edge)':</p>
+<table><tr><th>dark</th><th>rough</th><th>rim</th><th>alarm</th></tr><tr><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>0</td><td>1</td><td>0</td></tr><tr><td>0</td><td>1</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td></tr><tr><td>1</td><td>0</td><td>0</td><td>0</td></tr><tr><td>1</td><td>0</td><td>1</td><td>1</td></tr><tr><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>1</td><td>1</td></tr></table>
+<p>XOR cannot be produced by one MP/threshold unit (not linearly separable) - this motivates hidden layers.</p>
+<p>Sigmoid neuron y = sigma(w.x+b) on [darkness, edge energy, min-intensity] descriptors, batch GD with dL/dz = y - t: test accuracy 0.950, learned w = [-2.29, 1.63, 9.67], b = -6.93.</p>
+<figure><img src='sigmoid_neuron_loss.svg' style='max-width:100%'><figcaption>Sigmoid neuron loss curve</figcaption></figure>
+<h2>4. Multilayer feed-forward baseline (backpropagation)</h2>
+<p>Parameters are learned by backprop; hyperparameters are fixed before training. Both are tracked:</p>
+<table><tr><th>parameter block</th><th>count</th></tr><tr><td>layer0.W (64x256)</td><td>16384</td></tr><tr><td>layer0.b (64)</td><td>64</td></tr><tr><td>layer1.W (32x64)</td><td>2048</td></tr><tr><td>layer1.b (32)</td><td>32</td></tr><tr><td>layer2.W (3x32)</td><td>96</td></tr><tr><td>layer2.b (3)</td><td>3</td></tr><tr><td>TOTAL learnable parameters</td><td>18627</td></tr></table>
+<table><tr><th>key</th><th>value</th></tr><tr><td>layer sizes</td><td>[256, 64, 32, 3]</td></tr><tr><td>hidden activation</td><td>RELU</td></tr><tr><td>initialisation</td><td>HE</td></tr><tr><td>optimizer</td><td>momentum</td></tr><tr><td>learning rate</td><td>0.02</td></tr><tr><td>batch size</td><td>32</td></tr><tr><td>epochs</td><td>30</td></tr><tr><td>L2 lambda</td><td>1.0E-4</td></tr><tr><td>dropout</td><td>0.0</td></tr><tr><td>standardize inputs</td><td>true</td></tr><tr><td>augmentation</td><td>false</td></tr><tr><td>seed</td><td>42</td></tr></table>
+<p>Test accuracy 0.833 (best val 0.833) in 1096 ms.</p>
+<figure><img src='mlp_curves.svg' style='max-width:100%'><figcaption>Train/val accuracy</figcaption></figure>
+<figure><img src='mlp_confusion.svg' style='max-width:100%'><figcaption>Test confusion matrix</figcaption></figure>
+<figure><img src='mlp_first_layer_weights.png' style='max-width:100%'><figcaption>First 16 hidden-unit weight vectors reshaped to 16x16 (learned detectors)</figcaption></figure>
+<h2>5a. Optimiser comparison: batch GD vs SGD vs Momentum vs Nesterov</h2>
+<table><tr><th>optimiser</th><th>lr</th><th>final train loss</th><th>best val acc</th><th>test acc</th><th>time</th></tr><tr><td>Batch GD (full batch)</td><td>0.1</td><td>0.3045</td><td>0.700</td><td>0.773</td><td>1034 ms</td></tr><tr><td>SGD (batch 16)</td><td>0.01</td><td>0.0553</td><td>0.793</td><td>0.773</td><td>1067 ms</td></tr><tr><td>Momentum 0.9</td><td>0.01</td><td>0.0010</td><td>0.847</td><td>0.840</td><td>1102 ms</td></tr><tr><td>Nesterov 0.9</td><td>0.01</td><td>0.0010</td><td>0.847</td><td>0.833</td><td>1123 ms</td></tr></table>
+<figure><img src='optimizers.svg' style='max-width:100%'><figcaption>Loss curves (log scale). Momentum/Nesterov accumulate velocity and converge faster than plain SGD at the same lr.</figcaption></figure>
+<h2>5b. Ablations: initialisation, normalisation, regularisation, augmentation</h2>
+<table><tr><th>configuration</th><th>train n</th><th>train acc</th><th>val acc</th><th>test acc</th><th>gap (train-val)</th></tr><tr><td>baseline (He init, standardised, L2=1e-4)</td><td>600</td><td>1.000</td><td>0.827</td><td>0.833</td><td>+0.173</td></tr><tr><td>init = ZERO</td><td>600</td><td>0.333</td><td>0.333</td><td>0.333</td><td>+0.000</td></tr><tr><td>init = SMALL_RANDOM (0.01)</td><td>600</td><td>0.997</td><td>0.787</td><td>0.793</td><td>+0.210</td></tr><tr><td>init = XAVIER</td><td>600</td><td>1.000</td><td>0.820</td><td>0.847</td><td>+0.180</td></tr><tr><td>no input standardisation</td><td>600</td><td>0.850</td><td>0.713</td><td>0.800</td><td>+0.137</td></tr><tr><td>small data (20/class), no regularisation</td><td>60</td><td>1.000</td><td>0.673</td><td>0.660</td><td>+0.327</td></tr><tr><td>small data + L2 1e-3 + dropout 0.3</td><td>60</td><td>1.000</td><td>0.633</td><td>0.680</td><td>+0.367</td></tr><tr><td>small data + augmentation</td><td>60</td><td>1.000</td><td>0.767</td><td>0.807</td><td>+0.233</td></tr><tr><td>small data + L2 + dropout + augmentation</td><td>60</td><td>0.983</td><td>0.740</td><td>0.727</td><td>+0.243</td></tr></table>
+<figure><img src='ablation_gap.svg' style='max-width:100%'><figcaption>Generalisation gap; R6-R9 show how L2/dropout/augmentation shrink overfitting on 20 samples/class.</figcaption></figure>
+<p>Zero init leaves all hidden units identical (symmetry is never broken), so the network behaves like a single unit.</p>
+<h2>9a. Step vs sigmoid vs tanh (vs ReLU)</h2>
+<figure><img src='activations.svg' style='max-width:100%'><figcaption>step / sigmoid / tanh</figcaption></figure>
+<figure><img src='activation_derivs.svg' style='max-width:100%'><figcaption>Derivatives: step is 0 almost everywhere (no gradient signal); sigmoid peaks at 0.25, tanh at 1.0</figcaption></figure>
+<table><tr><th>hidden activation</th><th>best val acc</th><th>test acc</th></tr><tr><td>STEP</td><td>0.587</td><td>0.520</td></tr><tr><td>SIGMOID</td><td>0.760</td><td>0.780</td></tr><tr><td>TANH</td><td>0.733</td><td>0.800</td></tr><tr><td>RELU</td><td>0.853</td><td>0.847</td></tr></table>
+<figure><img src='activation_training.svg' style='max-width:100%'><figcaption>With STEP hidden units only the output layer learns (hidden gradients are 0).</figcaption></figure>
+<h2>6. Hebbian, modified Hebbian (Oja), competitive, error-correction and Boltzmann learning</h2>
+<p>Plain Hebb dw = eta*y*x: ||w|| grows to 1.91e+05 (unstable). Oja dw = eta*y*(x - y*w): ||w|| -&gt; 1.000 and |cos(w, PC1)| = 0.9997, i.e. it performs online PCA (PC1 from power iteration on the covariance).</p>
+<figure><img src='hebb_norm.svg' style='max-width:100%'><figcaption>Hebbian growth vs Oja normalisation</figcaption></figure>
+<figure><img src='oja_alignment.svg' style='max-width:100%'><figcaption>Oja converges to PC1</figcaption></figure>
+<p>Competitive (winner-take-all, 3 prototypes, unsupervised): cluster purity vs true labels = 0.672 (chance = 0.333).</p>
+<figure><img src='competitive.svg' style='max-width:100%'><figcaption>Competitive-learning prototypes over the patch descriptor space</figcaption></figure>
+<p>Error-correction rules on pothole-vs-intact descriptors: perceptron test acc 1.000, LMS/delta test acc 0.980.</p>
+<figure><img src='error_correction.svg' style='max-width:100%'><figcaption>Perceptron and delta-rule error per epoch</figcaption></figure>
+<p>RBM 256-32 trained by CD-1 on intact road only. Mean free energy F(v): intact -16.0, pothole 40.7, crack -6.6. Using F(v) as a damage score gives AUROC = 0.814 - an energy-based detector that needs no damage labels.</p>
+<figure><img src='rbm_training.svg' style='max-width:100%'><figcaption>RBM training</figcaption></figure>
+</body></html>
