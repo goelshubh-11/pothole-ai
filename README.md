@@ -1,4 +1,4 @@
-# Urban Pothole and Road Damage Assessment System (Project 23)
+# Urban Pothole and Road Damage Assessment System
 
 A Java application that finds potholes and cracks in street images, outlines them, grades their
 severity, places them on the map and ranks road segments by how urgently they need repair.

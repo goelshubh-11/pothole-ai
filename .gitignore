@@ -11,3 +11,4 @@ __pycache__/
 yolov8n-seg.pt
 yolo11n.pt
 .DS_Store
+dependency-reduced-pom.xml
